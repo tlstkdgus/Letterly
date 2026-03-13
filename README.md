@@ -1,36 +1,114 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Letterly
 
-## Getting Started
+AI 기반 맞춤형 자기소개서 생성 서비스. 기업 분석부터 자소서 작성, AI 피드백까지 한 흐름으로.
 
-First, run the development server:
+---
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## 주요 기능
+
+- **기업 분석** — 기업명·직무 또는 채용공고 URL 입력 → Claude web_search로 기업 정보, 인재상, 핵심가치, 어필 포인트 자동 분석
+- **자소서 생성** — 분석된 기업 데이터 + 이력서 기반으로 문항별 맞춤 초안 생성
+- **다중 문항 지원** — 문항을 여러 개 추가하고 각각 독립적으로 생성·관리
+- **AI 피드백** — 논리성·구체성·차별성·기업 적합도·가독성 5개 항목 점수 + 강점/개선사항 제공
+- **채용공고 파싱** — URL 입력 시 기업명·직무·주요업무·자격요건 자동 추출
+
+---
+
+## 기술 스택
+
+| 항목 | 기술 |
+|------|------|
+| 프레임워크 | Next.js 15 (App Router) |
+| 언어 | TypeScript |
+| AI (기업 분석·자소서 생성·피드백) | Claude Sonnet (`claude-sonnet-4-5`) + web_search |
+| 데이터베이스 | Supabase (PostgreSQL) |
+| 스타일링 | Tailwind CSS |
+
+---
+
+## 시작하기
+
+### 1. 환경 변수 설정
+
+`.env.local` 파일을 생성하고 아래 값을 입력하세요:
+
+```env
+ANTHROPIC_API_KEY=sk-ant-...        # console.anthropic.com
+GEMINI_API_KEY=AIza...              # aistudio.google.com (현재 미사용)
+NEXT_PUBLIC_SUPABASE_URL=https://...
+NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ...
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 2. Supabase 테이블 생성
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Supabase SQL Editor에서 실행:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```sql
+create table companies (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  analysis jsonb,
+  created_at timestamptz default now()
+);
 
-## Learn More
+create table coverletters (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid references companies(id),
+  question text,
+  char_limit int,
+  draft jsonb,
+  feedback jsonb,
+  status text default 'draft',
+  created_at timestamptz default now()
+);
+```
 
-To learn more about Next.js, take a look at the following resources:
+### 3. 의존성 설치 및 실행
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm install
+npm run dev
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+[http://localhost:3000](http://localhost:3000) 접속
 
-## Deploy on Vercel
+---
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## 사용 흐름
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. **기업 분석** (`/company`) — 채용공고 URL 붙여넣기 또는 기업명·직무 직접 입력 → 분석 시작
+2. **자소서 작성** (`/editor/[id]`) — 문항 입력 → 생성하기 → 초안 확인 → AI 피드백 탭에서 점수 확인
+3. **승인·저장** — 마음에 드는 초안 저장
+
+---
+
+## 프로젝트 구조
+
+```
+app/
+  page.tsx                    # 랜딩 페이지
+  company/page.tsx            # 기업 분석 페이지
+  editor/[id]/page.tsx        # 자소서 편집기
+  api/
+    company/analyze/          # 기업 분석 API
+    company/get/              # 기업 데이터 조회 API
+    coverletter/generate/     # 자소서 생성 + 피드백 API
+    coverletter/approve/      # 자소서 승인 저장 API
+    job-posting/parse/        # 채용공고 URL 파싱 API
+lib/
+  claude.ts                   # Claude API 함수 모음
+  prompts.ts                  # 프롬프트 로더 + 유틸
+  supabase.ts                 # Supabase 클라이언트
+prompts/
+  company-analyze.md          # 기업 분석 프롬프트
+  coverletter-generate.md     # 자소서 생성 프롬프트
+  coverletter-feedback.md     # 피드백 프롬프트
+  job-posting-parse.md        # 공고 파싱 프롬프트
+```
+
+---
+
+## 주의사항
+
+- Anthropic API Tier 1 기준 분당 30,000 토큰 제한이 있어 연속 요청 시 대기가 발생할 수 있습니다. 요청 실패 시 자동 재시도(최대 3회)됩니다.
+- JS 렌더링 기반 채용공고(일부 기업 자체 시스템)는 URL 파싱이 제한될 수 있습니다.
